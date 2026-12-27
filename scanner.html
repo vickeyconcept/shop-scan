@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Shop Scanner</title>
+<style>
+html,body{margin:0;height:100%;font:15px system-ui,sans-serif}iframe{border:0;width:100%;height:100%}
+#cam{position:fixed;left:0;right:0;bottom:0;background:#111;color:#fff;padding:8px;text-align:center}
+#cam[hidden]{display:none}#reader{max-width:420px;margin:auto}button{font:inherit;padding:8px 20px}
+</style></head><body>
+<iframe id="app" allow="clipboard-write"></iframe>
+<div id="cam" hidden><div id="reader"></div><p id="msg"></p><button onclick="stop()">ပိတ်မည်</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script>
+// ဒီနေရာမှာ သင့် Web App Link (/exec) ကို ထည့်ပါ
+const APP_URL = 'PASTE_YOUR_EXEC_URL_HERE';
+const $ = id => document.getElementById(id);
+$('app').src = APP_URL;
+let app, origin, scanner, last = '', at = 0;
+addEventListener('message', e => {
+  if (!/^https:\/\/[\w-]+\.googleusercontent\.com$/.test(e.origin)) return;
+  const d = e.data || {};
+  if (d.type === 'hello') { app = e.source; origin = e.origin; app.postMessage({type: 'ready'}, origin); }
+  if (e.source !== app) return;
+  if (d.type === 'scan') start();
+  if (d.type === 'result') $('msg').textContent = d.text;
+});
+async function start() {
+  if (scanner) return;
+  $('cam').hidden = false; $('msg').textContent = 'Barcode ကို အကွက်ထဲ ထားပါ';
+  scanner = new Html5Qrcode('reader');
+  try {
+    await scanner.start({facingMode: 'environment'}, {fps: 10, qrbox: {width: 280, height: 130}}, code => {
+      if (code === last && Date.now() - at < 2500) { at = Date.now(); return; }
+      last = code; at = Date.now();
+      if (navigator.vibrate) navigator.vibrate(120);
+      app.postMessage({type: 'code', code}, origin);
+    });
+  } catch (err) { $('msg').textContent = 'Camera ဖွင့်မရပါ: ' + err; scanner = null; }
+}
+async function stop() {
+  $('cam').hidden = true;
+  if (scanner) { try { await scanner.stop(); scanner.clear(); } catch (e) {} scanner = null; }
+}
+</script></body></html>
